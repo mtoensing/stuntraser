@@ -244,9 +244,11 @@ int rr_open(void) {
   const char *p = getenv("STUNTRASER_TIMINGS");
   if (p) {
     timings = fopen(p, "w");
-    if (timings)
+    if (timings) {
+      setvbuf(timings, NULL, _IOFBF, 8*1024*1024);
       fprintf(timings, "frame,update,between,present_interval_ms,submit_ms,"
                        "upload_ms,passes_ms,swap_ms\n");
+    }
   }
   SDL_GL_MakeCurrent(w, NULL);
   return 1;
@@ -623,7 +625,7 @@ int rr_draw(rr_frame *f) {
             last_present ? (now - last_present) / 1e6 : 0, (now - begin) / 1e6,
             (uploaded - begin) / 1e6, (submitted - uploaded) / 1e6,
             (now - submitted) / 1e6);
-    if (frames % 60 == 0)
+    if (getenv("STUNTRASER_LIVE_TIMINGS") && frames % 60 == 0)
       fflush(timings);
   }
   last_present = now;

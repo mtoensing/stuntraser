@@ -40,7 +40,8 @@ The screenshot showed missing player geometry, under investigation.
 - CPU governor performance tests restore the previous governor on exit;
   no permanent firmware or clock changes.
 
-60 FPS and a completed race are not yet verified. Do not equate 60 game
+Nominal 60 FPS is now measured in a racing interval (see below). A manually
+driven complete race remains unverified. Do not equate 60 game
 updates, the engine's picture request count, or duplicate presentations with
 60 distinct rendered race frames. Timings record engine update/between IDs.
 
@@ -73,3 +74,35 @@ Before the fix, upload submission alone averaged about 9.7 ms in a racing
 sample, with a 14.4 ms median: writes to a texture still being sampled waited
 for the previous GPU frame. Rotating the CPU-written textures, uniform buffers
 and word textures avoids overwriting those inputs.
+
+## Display-rate result, 2026-11-28
+
+Build ID: e1287ce01d8ec005fbbc5bbacd945fd2a2f31592.
+Raw data and profile: `2026-11-28-display-rate.*`.
+
+KNULLI `fbset -s` reports **59.711 Hz** for its 640x480-60 panel mode.
+The steady racing interval runs at that physical display limit:
+
+| Metric | Measured |
+| --- | ---: |
+| Average presentation FPS | **59.712** |
+| Mean presentation interval | **16.747 ms** |
+| 99th percentile interval | **16.955 ms** |
+| 1% low (slowest 1% mean) | **58.226 FPS** |
+| Worst interval | **17.525 ms** |
+| Samples over game updates 1800–3599 | 1,791 |
+| Distinct engine update IDs | 1,789 |
+
+320x240 is now also reported to the native game's display/LOD and compositor,
+not just used for the final render target. Output is hardware scaled to 640x480.
+CPU governor: performance, restored after the run. GPU governor unchanged.
+EmulationStation paused for the test and restored afterwards. Swap interval 0;
+the firmware's Mali presentation still paces to the physical display.
+No screenshot readbacks in this run. The simulation remains at 60 updates/s.
+The native game interpolates the race's poses between simulation steps; the
+port does not duplicate a low-rate framebuffer or accelerate game logic.
+
+A longer normal-launcher test and first-launch ROM extraction are being checked.
+Full manual race completion, subjective audio output and every course remain
+outside the measured scope. These results establish the prototype's performance
+on this hardware, not a guarantee for every course or firmware.

@@ -1,8 +1,9 @@
 #!/bin/bash
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
-for controlfolder in /opt/system/Tools/PortMaster /opt/tools/PortMaster "$XDG_DATA_HOME/PortMaster" /roms/ports/PortMaster; do
+for controlfolder in /opt/system/Tools/PortMaster /opt/tools/PortMaster "$XDG_DATA_HOME/PortMaster" /userdata/system/.local/share/PortMaster /roms/ports/PortMaster; do
   [ -f "$controlfolder/control.txt" ] && break
 done
+[ -f "$controlfolder/control.txt" ] || { echo "PortMaster control.txt missing"; exit 1; }
 source "$controlfolder/control.txt"
 [ -f "$controlfolder/mod_${CFW_NAME}.txt" ] && source "$controlfolder/mod_${CFW_NAME}.txt"
 get_controls
@@ -14,6 +15,7 @@ if [ -S /var/run/pipewire-0 ]; then
 fi
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 export PORT_RESDIR="$GAMEDIR" PORT_SAVEDIR="$GAMEDIR/save"
+export STUNTRASER_SWAP_INTERVAL="${STUNTRASER_SWAP_INTERVAL:-0}"
 export STUNTRASER_INTERNAL="${STUNTRASER_INTERNAL:-320x240}"
 if [ ! -f cart.dat ]; then
   for rom in *.[sS][fFmM][cC]; do
