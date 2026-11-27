@@ -1,0 +1,9 @@
+upstream/
+.work/
+build/
+dist/
+*.sfc
+*.smc
+*.7z
+cart.dat
+__pycache__/

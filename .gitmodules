@@ -1,0 +1,6 @@
+[submodule "upstream/stuntracefx"]
+	path = upstream/stuntracefx
+	url = https://github.com/jeff-strutb/stuntracefx.git
+[submodule "upstream/nativeshvc"]
+	path = upstream/nativeshvc
+	url = https://github.com/jeff-strutb/nativeshvc.git
