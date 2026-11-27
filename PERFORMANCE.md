@@ -62,3 +62,14 @@ These development runs include a diagnostic readback every 120 frames.
 Final performance runs must disable it. Starting directly over SSH must pause
 EmulationStation and restore it afterwards, as the Sternenfuchs benchmark does;
 otherwise its concurrent renderer distorts the result.
+
+## Upload-stall fix
+
+The CPU-written texture ring improves the same racing interval to **58.65 FPS**
+(mean 17.05 ms, 1% low 19.46 FPS). Diagnostic readbacks remain enabled in this
+run, including a 57.22 ms worst interval. Raw data: `2026-11-28-texture-ring.csv`.
+
+Before the fix, upload submission alone averaged about 9.7 ms in a racing
+sample, with a 14.4 ms median: writes to a texture still being sampled waited
+for the previous GPU frame. Rotating the CPU-written textures, uniform buffers
+and word textures avoids overwriting those inputs.

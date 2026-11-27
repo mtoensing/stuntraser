@@ -3,12 +3,15 @@
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 out=root/'build/generated';out.mkdir(parents=True,exist_ok=True)
+def write(name, text):
+    p=out/name
+    if not p.exists() or p.read_text()!=text:p.write_text(text)
 e=root/'upstream/nativeshvc/src/engine'
 s=(e/'picture.c').read_text()
 assert 'static rr_frame frames[2];' in s and 'cur ^= 1;' in s
 s=s.replace('static rr_frame frames[2];','static rr_frame frames[3];')
 s=s.replace('cur ^= 1;','cur = (cur + 1) % 3;')
-(out/'picture.c').write_text(s)
+write('picture.c',s)
 s=(e/'loop.c').read_text()
 start=s.index('static void render_thread(void *arg)')
 end=s.index('/* ---- the game thread',start)
@@ -29,7 +32,7 @@ prime='''    /* Prime once. After taking a packet, request the next one while th
 part=part.replace('    for (;;) {\n',prime+'    for (;;) {\n',1)
 part=part.replace('        p = hs_packet;\n','        p = hs_packet;\n'+request,1)
 s=s[:start]+part+s[end:]
-(out/'loop.c').write_text(s)
+write('loop.c',s)
 # Restrict rendering to the original near-list distance. Parked tyres of a
 # near car remain visible; this changes presentation only, not object logic.
 p=root/'upstream/stuntracefx/native/stuntracefx/src/fx/fx_far.c'
@@ -39,4 +42,4 @@ assert s.count(anchor)==1
 s=s.replace(anchor,'''        if (!getenv("STUNTRASER_FULL_DISTANCE") && !fx_ram[FX_FAR_BANK + rec + FX_FAR_PARKED])
             continue;
 '''+anchor)
-(out/'fx_far.c').write_text(s)
+write('fx_far.c',s)
