@@ -7,6 +7,7 @@ with this repository's SDL2 host and GLES 3.2 renderer.
 On the RG40XX-H, a measured 30-second racing interval reaches **59.712 FPS**,
 the display's actual 59.711 Hz refresh rate, at 320x240 internally and 640x480
 output. Mean frame time: 16.75 ms; 1% low: 58.23 FPS. See PERFORMANCE.md.
+The normal PortMaster launcher also passed a 120-second scripted session.
 This is an early prototype; all courses and a manually driven complete race
 have not yet been checked.
 

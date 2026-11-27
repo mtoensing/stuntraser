@@ -102,7 +102,28 @@ No screenshot readbacks in this run. The simulation remains at 60 updates/s.
 The native game interpolates the race's poses between simulation steps; the
 port does not duplicate a low-rate framebuffer or accelerate game logic.
 
-A longer normal-launcher test and first-launch ROM extraction are being checked.
+The normal PortMaster launcher passed a 7,200-update (120-second game-clock)
+run, including fresh ROM extraction. Extracted `cart.dat` matched the prior
+validated extraction byte for byte (SHA-256
+`003e21350457513343dab2055e5340d9afe4aac15bcb8e6792d039e45aa035f7`).
+This longer run deliberately included one screenshot readback every 600
+presentations: updates 1800–7199 averaged 59.512 FPS, p99 17.297 ms,
+1% low 37.517 FPS, worst 56.349 ms. Those diagnostic stalls explain the lower
+1% low than the separate no-readback performance run. Do not merge their claims.
+The process exited normally, PortMaster cleaned up its input helper, the CPU
+governor returned to schedutil and EmulationStation resumed.
+
+A fresh recursive clone at e4f8eae rebuilt successfully with the standalone
+Docker image. Its ARM64 binary is byte-identical to the development build:
+SHA-256 `0f0329eaf808a07254183dc471198ffb6755e12eda3be0f7755ee0d5464ce75e`.
+Final binary ELF build ID: d710d9a104e0d542c163f433ce26051802ef8f3c.
+The logger change between the clean display-rate run and this final binary only
+buffers CSV output; runtime rendering and game logic are unchanged.
+
+Synthetic press/release events injected into the real controller's evdev node
+validated the firmware SDL2 mappings for B, A, L1, R1, Select and Start
+(each reported 0 → 1 → 0). This verifies the input software path, not a human
+physical button test. The native game uses that same SDL2 controller state.
 Full manual race completion, subjective audio output and every course remain
 outside the measured scope. These results establish the prototype's performance
 on this hardware, not a guarantee for every course or firmware.
