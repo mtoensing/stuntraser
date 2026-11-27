@@ -2,7 +2,7 @@
 
 Native Stunt Race FX prototype for Anbernic RG40XX-H / KNULLI / PortMaster.
 Uses the current native game by Jeffrey Wilbur / Strut B and NativeSHVC,
-with this repository's SDL2 host and GLES 3.1 renderer.
+with this repository's SDL2 host and GLES 3.2 renderer.
 
 Work in progress: hardware validation and performance work are ongoing.
 A stable 60 FPS race has **not yet been demonstrated**.
@@ -18,8 +18,8 @@ scripts/build-arm64.sh
 scripts/deploy-rg40xx.sh
 ```
 
-The Docker image extends the locally available Sternenfuchs Ubuntu 22.04
-build image. A standalone bootstrap will follow. Output: `dist/stuntraser.zip`.
+The standalone Docker image uses the same Ubuntu 22.04 ARM64 toolchain
+as Sternenfuchs, with a pinned base-image digest. Output: `dist/stuntraser.zip`.
 Deploy uses the Sternenfuchs device address, override with `RG40XX_HOST`.
 
 Supply your own Stunt Race FX (USA) (Rev 1) ROM in `ports/stuntraser`.

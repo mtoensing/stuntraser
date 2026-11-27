@@ -43,3 +43,22 @@ The screenshot showed missing player geometry, under investigation.
 60 FPS and a completed race are not yet verified. Do not equate 60 game
 updates, the engine's picture request count, or duplicate presentations with
 60 distinct rendered race frames. Timings record engine update/between IDs.
+
+## Subsequent measured stages
+
+| Build stage | Average FPS | 1% low FPS | Mean frame ms |
+| --- | ---: | ---: | ---: |
+| State cache + CPU performance, ES still active | 29.44 | 11.31 | 33.97 |
+| Float depth + paused ES + swap interval 0 | 42.15 | 15.13 | 23.73 |
+| Overlapped game/render threads, same scene | 48.04 | 16.81 | 20.81 |
+
+The float-depth target fixes missing player geometry. The earlier depth
+fallback is not suitable for this game's reversed 1/Z depth range.
+Three frame packet arenas prevent reuse while the next frame is built on
+the game thread and the current one is being submitted on the render thread.
+Native game updates remain timed by the original engine clock.
+
+These development runs include a diagnostic readback every 120 frames.
+Final performance runs must disable it. Starting directly over SSH must pause
+EmulationStation and restore it afterwards, as the Sternenfuchs benchmark does;
+otherwise its concurrent renderer distorts the result.

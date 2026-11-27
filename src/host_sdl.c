@@ -14,7 +14,7 @@ void host_set_app_name(const char *d,const char *t){(void)d;(void)t;}
 void host_init(int argc,char **argv){(void)argc;(void)argv;
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_GAMECONTROLLER)) {fprintf(stderr,"SDL: %s\n",SDL_GetError());exit(1);}
  snprintf(savedir,sizeof savedir,"%s",getenv("PORT_SAVEDIR")?getenv("PORT_SAVEDIR"):"save");host_mkdir(savedir);
- for(int i=0,j=0;i<SDL_NumJoysticks()&&j<4;i++)if(SDL_IsGameController(i))pads[j++]=SDL_GameControllerOpen(i);
+ for(int i=0,j=0;i<SDL_NumJoysticks()&&j<4;i++)if(SDL_IsGameController(i)){pads[j]=SDL_GameControllerOpen(i);if(pads[j]){fprintf(stderr,"Controller %d: %s\n",j,SDL_GameControllerName(pads[j]));j++;}}
 }
 void host_shutdown(void){for(int i=0;i<4;i++)if(pads[i])SDL_GameControllerClose(pads[i]);SDL_Quit();}
 const char *host_save_dir(void){return savedir;}
@@ -23,7 +23,7 @@ void host_set_save_in_game_folder(int on){(void)on;}
 int host_save_in_game_folder(void){return 1;}
 int host_window_open(int w,int h,const char *title){(void)w;(void)h;
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
- SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);
+ SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,2);
  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8);
  window=SDL_CreateWindow(title,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,640,480,SDL_WINDOW_OPENGL|SDL_WINDOW_SHOWN|(getenv("STUNTRASER_WINDOWED")?0:SDL_WINDOW_FULLSCREEN_DESKTOP));
  if(!window)fprintf(stderr,"window: %s\n",SDL_GetError());return window!=NULL;
@@ -43,7 +43,7 @@ float host_display_scale(void){return 1;}
 int host_full_screen_switch(void){return 0;}
 int host_window_full_screen(void){return 1;}
 void host_window_set_full_screen(int on){(void)on;}
-static int vk(SDL_Keycode k){if(k>=SDLK_a&&k<=SDLK_z)return k-32;switch(k){case SDLK_UP:return 0x26;case SDLK_DOWN:return 0x28;case SDLK_LEFT:return 0x25;case SDLK_RIGHT:return 0x27;case SDLK_RETURN:return 13;case SDLK_ESCAPE:return 27;case SDLK_SPACE:return 32;case SDLK_TAB:return 9;case SDLK_BACKSPACE:return 8;default:return k<128?k:0;}}
+static int vk(SDL_Keycode k){if(k>=SDLK_a&&k<=SDLK_z)return k-32;switch(k){case SDLK_UP:return 0x26;case SDLK_DOWN:return 0x28;case SDLK_LEFT:return 0x25;case SDLK_RIGHT:return 0x27;case SDLK_RETURN:return 13;case SDLK_ESCAPE:return 27;case SDLK_SPACE:return 32;case SDLK_TAB:return 9;case SDLK_LSHIFT:case SDLK_RSHIFT:return 0x10;case SDLK_BACKSPACE:return 8;default:return k<128?k:0;}}
 int host_poll_event(host_event *ev,uint32_t wait){SDL_Event e;memset(ev,0,sizeof *ev);
  int got=wait?SDL_WaitEventTimeout(&e,wait==UINT32_MAX?-1:(int)wait):SDL_PollEvent(&e);if(!got)return 0;
  if(e.type==SDL_QUIT)ev->type=HOST_EV_CLOSE;

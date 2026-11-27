@@ -6,7 +6,7 @@ root=pathlib.Path(__file__).resolve().parents[1]
 n=root/'upstream/nativeshvc'; e=n/'src/engine/shaders'; r=n/'src/render/shaders'
 out=root/'build/shaders'; out.mkdir(parents=True,exist_ok=True)
 programs='fill tiles blocks mode7 sprites image list lines field plane tint overlay placed tiles_solid sprites_solid sprites_p2 sprites_solid_p2 list_mesh show mips mips_layer'.split()
-def convert(src,stage,dest):
+def convert(src,stage,dest,mesh=False):
     # Affine pixel varyings are reconstructed below without an extension.
     src=src.replace('noperspective ', '')
     with tempfile.TemporaryDirectory() as td:
@@ -47,10 +47,7 @@ def convert(src,stage,dest):
         if stage == 'vert':
             if 'gl_ClipDistance' in result:
                 result=result.replace('out float gl_ClipDistance[3];','layout(location = 15) out highp vec3 stun_clip;').replace('gl_ClipDistance','stun_clip')
-            else:
-                result=re.sub(r'(?m)^(layout\()',r'layout(location = 15) out highp vec3 stun_clip;\n\1',result,count=1)
-                result=result.replace('void main()\n{','void main()\n{\n    stun_clip = vec3(1.0);')
-        else:
+        elif mesh:
             result=re.sub(r'(?m)^(layout\()',r'layout(location = 15) in highp vec3 stun_clip;\n\1',result,count=1)
             result=result.replace('void main()\n{','void main()\n{\n    if (any(lessThan(stun_clip, vec3(0.0)))) discard;')
         dest.write_text(result)
@@ -58,7 +55,8 @@ for k,name in enumerate(programs):
     for stage in ('vert','frag'):
         p=(e if k<18 else r)/(name+'.'+stage)
         if not p.exists(): p=e/(name.split('_')[0]+'.'+stage)
-        convert(p.read_text(),stage,out/f'{k}.{stage}')
+        convert(p.read_text(),stage,out/f'{k}.{stage}',mesh=(k==17))
 mod=importlib.machinery.SourceFileLoader('upstream_shaders',str(n/'tools/nshvc-shaders')).load_module()
 for p in (root/'upstream/stuntracefx/native/stuntracefx/shaders').glob('*.shade'):
     convert(mod.PRE+p.read_text()+mod.POST,'frag',out/(p.stem+'.gles'))
+    convert(mod.PRE+p.read_text()+mod.POST,'frag',out/(p.stem+'.mesh.gles'),mesh=True)
