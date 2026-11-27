@@ -1,0 +1,45 @@
+# Performance — hardware work in progress
+
+Device: RG40XX-H, H700, Cortex-A53, Mali-G31; KNULLI SCARAB_H,
+Linux 4.9.170 aarch64. Driver reports GLES 3.2 r20p0.
+
+The first native prototype starts, displays the title/menu and reaches a
+race with replayed input. SDL2 ALSA audio opens at 48 kHz stereo float when
+`XDG_RUNTIME_DIR=/var/run` is set. Physical sound and player controls still
+need confirmation beyond the software checks.
+
+## Initial baseline, 2026-11-28
+
+320x240 internal, scaled to 640x480. Stock governors. Release Cortex-A53/LTO.
+Upstream novice 4WD replay, engine updates 1800–3599 (30 seconds of racing).
+
+| Metric | Measured |
+| --- | ---: |
+| Average presentation FPS | 28.41 |
+| Mean presentation interval | 35.20 ms |
+| 99th percentile interval | 81.90 ms |
+| 1% low (inverse mean of slowest 1% intervals) | 9.22 FPS |
+| Worst interval | 127.42 ms |
+| Samples | 852 |
+
+Raw CSV and summary are in docs/benchmarks. This run included lazy shader
+linking and diagnostic screenshots, so it is an early end-to-end baseline,
+not a stable warmed-up performance claim. Game logic continued near 60 updates/s.
+The screenshot showed missing player geometry, under investigation.
+
+## Findings and ongoing changes
+
+- Vertex SSBO limit is zero on this driver: read-only engine words now use
+  R32UI textures in both shader stages.
+- GLES lacks upstream's affine interpolation qualifiers and clip-distance
+  extension on this driver. Pixel positions are reconstructed from perspective
+  varyings; mesh clip planes use interpolated distances and fragment discard.
+- UBO uploads per draw are replaced with one frame upload and aligned ranges.
+- Repeated texture binds and sampler parameter changes are reduced using a
+  binding cache and immutable samplers. New measurements pending.
+- CPU governor performance tests restore the previous governor on exit;
+  no permanent firmware or clock changes.
+
+60 FPS and a completed race are not yet verified. Do not equate 60 game
+updates, the engine's picture request count, or duplicate presentations with
+60 distinct rendered race frames. Timings record engine update/between IDs.

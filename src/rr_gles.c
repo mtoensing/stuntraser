@@ -44,11 +44,14 @@ int rr_samples_at_most(int n){(void)n;return 1;}
 int rr_depth_own(void){return 0;}
 const char *rr_shader_ext(void){return "gles";}
 const char *rr_name(void){return "GLES 3.1 SDL2";}
-int rr_open(void){SDL_Window *w=host_window_handle();ctx=SDL_GL_CreateContext(w);if(!ctx){fprintf(stderr,"GL context: %s\n",SDL_GetError());return 0;}SDL_GL_MakeCurrent(w,ctx);SDL_GL_SetSwapInterval(1);
+int rr_open(void){SDL_Window *w=host_window_handle();ctx=SDL_GL_CreateContext(w);if(!ctx){fprintf(stderr,"GL context: %s\n",SDL_GetError());return 0;}SDL_GL_MakeCurrent(w,ctx);SDL_GL_SetSwapInterval(getenv("STUNTRASER_SWAP_INTERVAL")?atoi(getenv("STUNTRASER_SWAP_INTERVAL")):1);
+ fprintf(stderr,"SDL video=%s swap=%d\n",SDL_GetCurrentVideoDriver(),SDL_GL_GetSwapInterval());
  fprintf(stderr,"GLES vendor=%s renderer=%s version=%s\n",glGetString(GL_VENDOR),glGetString(GL_RENDERER),glGetString(GL_VERSION));
+ GLuint samplers[2];glGenSamplers(2,samplers);for(int i=0;i<2;i++){glSamplerParameteri(samplers[i],GL_TEXTURE_MIN_FILTER,GL_NEAREST);glSamplerParameteri(samplers[i],GL_TEXTURE_MAG_FILTER,GL_NEAREST);glSamplerParameteri(samplers[i],GL_TEXTURE_WRAP_S,i?GL_REPEAT:GL_CLAMP_TO_EDGE);glSamplerParameteri(samplers[i],GL_TEXTURE_WRAP_T,i?GL_REPEAT:GL_CLAMP_TO_EDGE);}
+ for(int j=0;j<RR_TEX_SLOTS;j++)glBindSampler(j+2,samplers[j==1||j==6]);
  glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&ubo);glGenBuffers(1,&ssbo);
  for(int k=0;k<RR_PROGRAMS;k++){char name[64];snprintf(name,sizeof name,"%d.vert",k);char *s=readfile(name);vs[k]=compile(GL_VERTEX_SHADER,s);free(s);snprintf(name,sizeof name,"%d.frag",k);s=readfile(name);fs[k]=compile(GL_FRAGMENT_SHADER,s);free(s);}
- const char *p=getenv("STUNTRASER_TIMINGS");if(p){timings=fopen(p,"w");if(timings)fprintf(timings,"frame,update,between,present_interval_ms,submit_ms\n");}
+ const char *p=getenv("STUNTRASER_TIMINGS");if(p){timings=fopen(p,"w");if(timings)fprintf(timings,"frame,update,between,present_interval_ms,submit_ms,upload_ms,passes_ms,swap_ms\n");}
  SDL_GL_MakeCurrent(w,NULL);return 1;
 }
 void rr_window(void){}
@@ -63,8 +66,25 @@ int rr_draw(rr_frame *f){SDL_Window *w=host_window_handle();SDL_GL_MakeCurrent(w
  GLenum fmt=t->format==RR_BGRA8?GL_RGBA:GL_RED_INTEGER,type=t->format==RR_R32U?GL_UNSIGNED_INT:GL_UNSIGNED_BYTE;
  if(t->array)glTexSubImage3D(tt,0,o->x,o->y,0,o->w,o->h,1,fmt,type,data);else glTexSubImage2D(tt,0,o->x,o->y,o->w,o->h,fmt,type,data);free(converted);t->fresh=0;
  }
- glBindBuffer(GL_SHADER_STORAGE_BUFFER,ssbo);glBufferData(GL_SHADER_STORAGE_BUFFER,f->data_words?f->data_words*4:4,f->data_words?f->data:NULL,GL_STREAM_DRAW);glBindBufferBase(GL_SHADER_STORAGE_BUFFER,1,ssbo);
- glBindBuffer(GL_UNIFORM_BUFFER,ubo);glBufferData(GL_UNIFORM_BUFFER,sizeof(rr_uniform),NULL,GL_STREAM_DRAW);glBindBufferBase(GL_UNIFORM_BUFFER,0,ubo);
+ /* Read-only word texture replaces unavailable vertex SSBOs on H700. */
+ static GLuint words; if(!words)glGenTextures(1,&words);
+ size_t rows=(f->data_words+1023)/1024;if(!rows)rows=1;
+ uint32_t *padded=calloc(rows*1024,4);if(!padded)fatal("word texture allocation");
+ memcpy(padded,f->data,f->data_words*4);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,words);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_R32UI,1024,rows,0,GL_RED_INTEGER,GL_UNSIGNED_INT,padded);free(padded);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+
+ glBindBuffer(GL_UNIFORM_BUFFER,ubo);
+ GLint alignment;glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT,&alignment);
+ size_t stride=(sizeof(rr_uniform)+alignment-1)/alignment*alignment;
+ unsigned char *blocks=calloc(f->nuniforms?f->nuniforms:1,stride);if(!blocks)fatal("uniform allocation");
+ for(size_t i=0;i<f->nuniforms;i++)memcpy(blocks+i*stride,&f->uniforms[i],sizeof(rr_uniform));
+ for(size_t pi=0;pi<f->npasses;pi++){rr_pass *p=&f->passes[pi];int tw=width,th=height;if(p->target==RR_TARGET_TEXTURE){tw=tex[p->texture].w;th=tex[p->texture].h;}
+ for(size_t ci=p->first;ci<p->first+p->count;ci++){rr_uniform *u=(rr_uniform*)(blocks+f->cmds[ci].uniform*stride);u->f[0][0]=tw;u->f[0][1]=th;u->f[0][2]=1;u->f[0][3]=1;}}
+ glBufferData(GL_UNIFORM_BUFFER,(f->nuniforms?f->nuniforms:1)*stride,blocks,GL_STREAM_DRAW);free(blocks);
+ uint64_t uploaded=host_ticks_ns();
+ GLuint bound_names[RR_TEX_SLOTS];GLenum bound_targets[RR_TEX_SLOTS];
+ for(int j=0;j<RR_TEX_SLOTS;j++){bound_names[j]=~0u;bound_targets[j]=0;}
  for(size_t pi=0;pi<f->npasses;pi++){rr_pass *p=&f->passes[pi];Texture *t;
  if(p->target==RR_TARGET_TEXTURE){if(p->texture>=NT)fatal("target id");t=&tex[p->texture];}
  else{int i=p->target==RR_TARGET_EXTRA0?0:p->target==RR_TARGET_EXTRA1?1:p->target==RR_TARGET_FRAME?2:p->target==RR_TARGET_PICTURE?3:p->target==RR_TARGET_SIDE?4+p->layer:12;if(i>12)fatal("side target");t=&screens[i];if(!t->name||t->w!=width||t->h!=height)create(t,width,height,1,RR_BGRA8,0,1,0);}
@@ -76,13 +96,14 @@ int rr_draw(rr_frame *f){SDL_Window *w=host_window_handle();SDL_GL_MakeCurrent(w
  rr_uniform u=f->uniforms[c->uniform];u.f[0][0]=t->w;u.f[0][1]=t->h;u.f[0][2]=1;u.f[0][3]=1;
  int vx=0,vy=0,vw=t->w,vh=t->h;if(c->space==RR_SPACE_VIEW&&f->aspect>0){if((float)vw/vh>f->aspect){vw=(int)(vh*f->aspect+.5f);vx=(t->w-vw)/2;}else{vh=(int)(vw/f->aspect+.5f);vy=(t->h-vh)/2;}}
  glViewport(vx,vy,vw,vh);if(c->scissor){float sx=(float)vw/(c->space==RR_SPACE_VIEW?f->width:t->w),sy=(float)vh/(c->space==RR_SPACE_VIEW?f->height:t->h);int x=vx+(int)(u.f[2][0]*sx),y=vy+(int)(u.f[2][1]*sy);int ex=vx+(int)(u.f[2][2]*sx+.5f),ey=vy+(int)(u.f[2][3]*sy+.5f);glEnable(GL_SCISSOR_TEST);glScissor(x,y,ex>x?ex-x:0,ey>y?ey-y:0);}else glDisable(GL_SCISSOR_TEST);
- glUseProgram(program(c->program,c->shader));glBindBuffer(GL_UNIFORM_BUFFER,ubo);glBufferSubData(GL_UNIFORM_BUFFER,0,sizeof u,&u);
- for(int j=0;j<RR_TEX_SLOTS;j++){Texture *s=lookup(c->tex[j]);glActiveTexture(GL_TEXTURE0+j+2);glBindTexture(GL_TEXTURE_2D,0);glBindTexture(GL_TEXTURE_2D_ARRAY,0);if(s&&s->name){glBindTexture(target(s),s->name);glTexParameteri(target(s),GL_TEXTURE_WRAP_S,j==1||j==6?GL_REPEAT:GL_CLAMP_TO_EDGE);glTexParameteri(target(s),GL_TEXTURE_WRAP_T,j==1||j==6?GL_REPEAT:GL_CLAMP_TO_EDGE);}}
+ glUseProgram(program(c->program,c->shader));glBindBufferRange(GL_UNIFORM_BUFFER,0,ubo,c->uniform*stride,sizeof(rr_uniform));
+ for(int j=0;j<RR_TEX_SLOTS;j++){Texture *s=lookup(c->tex[j]);GLuint name=s?s->name:0;GLenum tt=s?target(s):GL_TEXTURE_2D;
+ if(bound_names[j]!=name||bound_targets[j]!=tt){glActiveTexture(GL_TEXTURE0+j+2);if(bound_targets[j]&&bound_targets[j]!=tt)glBindTexture(bound_targets[j],0);glBindTexture(tt,name);bound_names[j]=name;bound_targets[j]=tt;}}
  glColorMask(c->blend!=RR_BLEND_NOCOLOUR,c->blend!=RR_BLEND_NOCOLOUR,c->blend!=RR_BLEND_NOCOLOUR,c->blend!=RR_BLEND_NOCOLOUR);
  if(c->blend==RR_BLEND_OVER&&t->format==RR_BGRA8){glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);}else glDisable(GL_BLEND);
  if(c->depth&&t->depth){glEnable(GL_DEPTH_TEST);glDepthFunc(p->depth_greater?GL_GEQUAL:GL_LEQUAL);glDepthMask(c->depth!=RR_DEPTH_KEEP);}else{glDisable(GL_DEPTH_TEST);glDepthMask(0);}
  if(c->stencil&&t->depth){glEnable(GL_STENCIL_TEST);glStencilMask(c->write_mask);glStencilFunc(c->stencil==RR_STENCIL_SET?GL_ALWAYS:GL_EQUAL,c->ref,c->read_mask);glStencilOp(GL_KEEP,c->stencil==RR_STENCIL_EQUAL_INC?GL_INCR:GL_KEEP,c->stencil==RR_STENCIL_SET?GL_REPLACE:c->stencil==RR_STENCIL_EQUAL_INC?GL_INCR:GL_KEEP);}else glDisable(GL_STENCIL_TEST);
- if(c->cull){glEnable(GL_CULL_FACE);glCullFace(c->cull==RR_CULL_FRONT?GL_FRONT:GL_BACK);glFrontFace(c->front_ccw?GL_CW:GL_CCW);}else glDisable(GL_CULL_FACE);
+ if(c->cull){glEnable(GL_CULL_FACE);glCullFace(c->cull==RR_CULL_FRONT?GL_FRONT:GL_BACK);glFrontFace(c->front_ccw?GL_CCW:GL_CW);}else glDisable(GL_CULL_FACE);
  if(c->bias||c->slope){glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(-c->slope,-c->bias);}else glDisable(GL_POLYGON_OFFSET_FILL);
  glDrawArraysInstanced(GL_TRIANGLES,0,c->vertices,c->instances);
  }
@@ -90,7 +111,9 @@ int rr_draw(rr_frame *f){SDL_Window *w=host_window_handle();SDL_GL_MakeCurrent(w
  }
  glDisable(GL_SCISSOR_TEST);Texture *out=&screens[12];if(out->name){int ww,hh;host_window_pixels(&ww,&hh);glBindFramebuffer(GL_READ_FRAMEBUFFER,out->fbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);glBlitFramebuffer(0,0,width,height,0,hh,ww,0,GL_COLOR_BUFFER_BIT,GL_NEAREST);}
  GLenum error=glGetError();if(error!=GL_NO_ERROR){fprintf(stderr,"GLES frame %lu error 0x%x\n",frames,error);exit(1);}
- SDL_GL_SwapWindow(w);uint64_t now=host_ticks_ns();if(timings){fprintf(timings,"%lu,%llu,%.6f,%.6f,%.6f\n",frames,(unsigned long long)f->update,f->between,last_present?(now-last_present)/1e6:0,(now-begin)/1e6);if(frames%60==0)fflush(timings);}last_present=now;frames++;return 1;
+ const char *shot=getenv("STUNTRASER_SHOT");
+ if(shot && frames%120==119){uint32_t *px=malloc((size_t)width*height*4);int sw,sh;rr_read(px,&sw,&sh);FILE *fp=fopen(shot,"wb");if(fp){fprintf(fp,"P6\n%d %d\n255\n",sw,sh);for(int i=0;i<sw*sh;i++){fputc(px[i]>>16&255,fp);fputc(px[i]>>8&255,fp);fputc(px[i]&255,fp);}fclose(fp);}free(px);}
+ uint64_t submitted=host_ticks_ns();SDL_GL_SwapWindow(w);uint64_t now=host_ticks_ns();if(timings){fprintf(timings,"%lu,%llu,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",frames,(unsigned long long)f->update,f->between,last_present?(now-last_present)/1e6:0,(now-begin)/1e6,(uploaded-begin)/1e6,(submitted-uploaded)/1e6,(now-submitted)/1e6);if(frames%60==0)fflush(timings);}last_present=now;frames++;return 1;
 }
 int rr_read(uint32_t *argb,int *w,int *h){Texture *t=&screens[12];if(!t->name){*w=*h=0;return 0;}*w=t->w;*h=t->h;if(argb){glBindFramebuffer(GL_FRAMEBUFFER,t->fbo);glReadPixels(0,0,*w,*h,GL_RGBA,GL_UNSIGNED_BYTE,argb);for(int i=0;i<*w**h;i++){uint32_t c=argb[i];argb[i]=(c&0xff00ff00)|((c&255)<<16)|((c>>16)&255);}}return 1;}
 void rr_close(void){if(timings)fclose(timings);SDL_GL_DeleteContext(ctx);}

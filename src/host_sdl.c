@@ -53,7 +53,7 @@ int host_poll_event(host_event *ev,uint32_t wait){SDL_Event e;memset(ev,0,sizeof
 }
 void host_message_box(const char *text,const char *caption){fprintf(stderr,"%s: %s\n",caption,text);}
 static void callback(void *u,Uint8 *data,int bytes){(void)u;audio_fn((float*)data,bytes/(2*sizeof(float)),audio_user);}
-int host_audio_open(int rate,host_audio_fn fn,void *u){SDL_AudioSpec want={0};audio_fn=fn;audio_user=u;want.freq=rate;want.format=AUDIO_F32SYS;want.channels=2;want.samples=1024;want.callback=callback;audio=SDL_OpenAudioDevice(NULL,0,&want,NULL,0);if(audio)SDL_PauseAudioDevice(audio,0);else fprintf(stderr,"audio: %s\n",SDL_GetError());return audio!=0;}
+int host_audio_open(int rate,host_audio_fn fn,void *u){SDL_AudioSpec want={0};audio_fn=fn;audio_user=u;want.freq=rate;want.format=AUDIO_F32SYS;want.channels=2;want.samples=1024;want.callback=callback;audio=SDL_OpenAudioDevice(NULL,0,&want,NULL,0);if(audio){fprintf(stderr,"Audio driver=%s rate=%d stereo-f32 device opened\n",SDL_GetCurrentAudioDriver(),rate);SDL_PauseAudioDevice(audio,0);}else fprintf(stderr,"audio: %s\n",SDL_GetError());return audio!=0;}
 void host_audio_close(void){if(audio)SDL_CloseAudioDevice(audio);audio=0;}
 int host_pad_read(int index,host_pad *p){memset(p,0,sizeof *p);if(index<0||index>=4||!pads[index]||!SDL_GameControllerGetAttached(pads[index]))return 0;
  SDL_GameController *g=pads[index];p->x=SDL_GameControllerGetAxis(g,SDL_CONTROLLER_AXIS_LEFTX)/32768.f;p->y=SDL_GameControllerGetAxis(g,SDL_CONTROLLER_AXIS_LEFTY)/32768.f;
